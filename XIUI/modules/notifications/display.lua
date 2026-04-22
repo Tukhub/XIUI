@@ -30,8 +30,9 @@ local currentSlot = 0;
 -- Text Truncation Cache
 -- ============================================
 
--- Cache for truncated text to avoid expensive binary search every frame
--- Key: notification.id .. "_title" or notification.id .. "_subtitle"
+-- Cache for truncated text to avoid expensive binary search every frame.
+-- Keys are extended with the active font identity, font size, and width so
+-- font changes do not reuse stale truncation results.
 -- Value: {text = original_text, maxWidth = width, fontHeight = height, truncated = result}
 local truncatedTextCache = {};
 
@@ -68,6 +69,12 @@ end
 
 -- Get truncated text with caching
 local function GetTruncatedText(text, maxWidth, fontSize, cacheKey)
+    cacheKey = table.concat({
+        cacheKey,
+        imtext.GetActiveFontKey(),
+        tostring(fontSize),
+        tostring(maxWidth),
+    }, '|');
     local cached = truncatedTextCache[cacheKey];
     if cached and cached.text == text and cached.maxWidth == maxWidth and cached.fontHeight == fontSize then
         -- Cache hit - reuse truncated text

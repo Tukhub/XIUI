@@ -75,8 +75,8 @@ local activeEnemyIndices = {};
 local enemyBackgrounds = {};  -- Background rectangles for each enemy entry
 local enemyTargetBackgrounds = {};  -- Background rectangles for target containers
 
--- Cache for truncated names to avoid expensive binary search every frame
--- Key: enemy index, Value: {name = original_name, maxWidth = width, fontHeight = height, truncated = result}
+-- Cache for truncated names to avoid expensive binary search every frame.
+-- Include the active font identity so font changes do not reuse stale widths.
 local truncatedNameCache = {};
 local truncatedTargetNameCache = {};
 
@@ -376,13 +376,14 @@ enemylist.DrawWindow = function(settings)
 				local fontHeight = settings.name_font_settings.font_height;
 				local nameCache = truncatedNameCache[k];
 				local displayName;
-				if nameCache and nameCache.name == ent.Name and nameCache.maxWidth == maxNameWidth and nameCache.fontHeight == fontHeight then
+				local activeFontKey = imtext.GetActiveFontKey();
+				if nameCache and nameCache.name == ent.Name and nameCache.maxWidth == maxNameWidth and nameCache.fontHeight == fontHeight and nameCache.fontKey == activeFontKey then
 					-- Cache hit - reuse truncated name
 					displayName = nameCache.truncated;
 				else
 					-- Cache miss - compute and store (font height affects text width measurement)
 					displayName = TruncateTextToFit(ent.Name, maxNameWidth, fontHeight);
-					truncatedNameCache[k] = {name = ent.Name, maxWidth = maxNameWidth, fontHeight = fontHeight, truncated = displayName};
+					truncatedNameCache[k] = {name = ent.Name, maxWidth = maxNameWidth, fontHeight = fontHeight, fontKey = activeFontKey, truncated = displayName};
 				end
 
 				imtext.Draw(drawList, displayName, nameX, nameY, nameColor, fontHeight);
@@ -519,13 +520,14 @@ enemylist.DrawWindow = function(settings)
 						local targetFontHeight = settings.target_font_settings.font_height;
 						local targetNameCache = truncatedTargetNameCache[k];
 						local displayTargetName;
-						if targetNameCache and targetNameCache.name == targetName and targetNameCache.maxWidth == maxTargetNameWidth and targetNameCache.fontHeight == targetFontHeight then
+						local activeFontKey = imtext.GetActiveFontKey();
+						if targetNameCache and targetNameCache.name == targetName and targetNameCache.maxWidth == maxTargetNameWidth and targetNameCache.fontHeight == targetFontHeight and targetNameCache.fontKey == activeFontKey then
 							-- Cache hit - reuse truncated name
 							displayTargetName = targetNameCache.truncated;
 						else
 							-- Cache miss - compute and store (font height affects text width measurement)
 							displayTargetName = TruncateTextToFit(targetName, maxTargetNameWidth, targetFontHeight);
-							truncatedTargetNameCache[k] = {name = targetName, maxWidth = maxTargetNameWidth, fontHeight = targetFontHeight, truncated = displayTargetName};
+							truncatedTargetNameCache[k] = {name = targetName, maxWidth = maxTargetNameWidth, fontHeight = targetFontHeight, fontKey = activeFontKey, truncated = displayTargetName};
 						end
 
 						imtext.Draw(drawList, displayTargetName, targetContainerX + targetPadding, targetContainerY + targetPadding, targetTextColor, targetFontHeight);

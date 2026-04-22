@@ -27,8 +27,41 @@ local hasAppliedSavedPosition = { false, false, false };
 local forcePositionReset = { false, false, false };
 local lastSavedPosX = { nil, nil, nil };
 local lastSavedPosY = { nil, nil, nil };
+local memberTextMeasureCache = {};
+
+local function ClearMeasureCache()
+    memberTextMeasureCache = {};
+end
+
+local function GetMemberMeasureCache(memIdx)
+    local cache = memberTextMeasureCache[memIdx];
+    if not cache then
+        cache = {};
+        memberTextMeasureCache[memIdx] = cache;
+    end
+    return cache;
+end
+
+local function MeasureTextCached(memberCache, slot, text, fontSize)
+    local fontKey = imtext.GetActiveFontKey();
+    local cached = memberCache[slot];
+    if cached and cached.text == text and cached.fontSize == fontSize and cached.fontKey == fontKey then
+        return cached.width, cached.height;
+    end
+
+    local width, height = imtext.Measure(text, fontSize);
+    memberCache[slot] = {
+        text = text,
+        fontSize = fontSize,
+        fontKey = fontKey,
+        width = width,
+        height = height,
+    };
+    return width, height;
+end
 
 function display.ResetFont()
+    ClearMeasureCache();
     imtext.Reset();
 end
 
@@ -99,10 +132,11 @@ function display.DrawMember(memIdx, settings, isLastVisibleMember)
     local mpRefHeight = fontSizes.mp;
     local tpRefHeight = fontSizes.tp;
     local nameRefHeight = fontSizes.name;
+    local memberMeasureCache = GetMemberMeasureCache(memIdx);
 
     -- Calculate text sizes (use cached text to avoid texture regeneration)
     local nameText = tostring(memInfo.name);
-    local nameWidth, nameHeight = imtext.Measure(nameText, fontSizes.name);
+    local nameWidth, nameHeight = MeasureTextCached(memberMeasureCache, 'name', nameText, fontSizes.name);
 
     -- Format HP text based on display mode
     local hpDisplayText;
@@ -121,7 +155,7 @@ function display.DrawMember(memIdx, settings, isLastVisibleMember)
     else
         hpDisplayText = tostring(memInfo.hp);
     end
-    local hpTextWidth, hpHeight = imtext.Measure(hpDisplayText, fontSizes.hp);
+    local hpTextWidth, hpHeight = MeasureTextCached(memberMeasureCache, 'hp', hpDisplayText, fontSizes.hp);
 
     -- Format MP text based on display mode
     local mpDisplayText;
@@ -141,19 +175,26 @@ function display.DrawMember(memIdx, settings, isLastVisibleMember)
         mpDisplayText = tostring(memInfo.mp);
     end
     local mpColor = cache.colors.mpTextColor;
-    local mpTextWidth, mpHeight = imtext.Measure(mpDisplayText, fontSizes.mp);
+    local mpTextWidth, mpHeight = MeasureTextCached(memberMeasureCache, 'mp', mpDisplayText, fontSizes.mp);
 
     local tpText = tostring(memInfo.tp);
     local tpColor = (memInfo.tp >= 1000) and cache.colors.tpFullTextColor or cache.colors.tpEmptyTextColor;
-    local tpTextWidth, tpHeight = imtext.Measure(tpText, fontSizes.tp);
+    local tpTextWidth, tpHeight = MeasureTextCached(memberMeasureCache, 'tp', tpText, fontSizes.tp);
 
     -- Calculate max TP text width for Layout 1 (cached per party to avoid per-frame texture regen)
     local maxTpTextWidth = tpTextWidth;
     if layout == 1 then
-        if not data.maxTpTextWidthCache[partyIndex] then
-            data.maxTpTextWidthCache[partyIndex], _ = imtext.Measure("3000", fontSizes.tp);
+        local fontKey = imtext.GetActiveFontKey();
+        local maxTpCache = data.maxTpTextWidthCache[partyIndex];
+        if not maxTpCache or maxTpCache.fontKey ~= fontKey or maxTpCache.fontSize ~= fontSizes.tp then
+            local width, _ = imtext.Measure("3000", fontSizes.tp);
+            data.maxTpTextWidthCache[partyIndex] = {
+                fontKey = fontKey,
+                fontSize = fontSizes.tp,
+                width = width,
+            };
         end
-        maxTpTextWidth = data.maxTpTextWidthCache[partyIndex];
+        maxTpTextWidth = data.maxTpTextWidthCache[partyIndex].width;
     end
 
     -- Calculate allBarsLengths based on layout
@@ -505,7 +546,7 @@ function display.DrawMember(memIdx, settings, isLastVisibleMember)
         );
 
         local zoneName = encoding:ShiftJIS_To_UTF8(AshitaCore:GetResourceManager():GetString("zones.names", memInfo.zone), true);
-        local zoneTextWidth, zoneTextHeight = imtext.Measure(zoneName, fontSizes.zone);
+        local zoneTextWidth, zoneTextHeight = MeasureTextCached(memberMeasureCache, 'zone', zoneName, fontSizes.zone);
         local zoneTextX = zoneBarStartX + (zoneBarWidth - zoneTextWidth) / 2;
         local zoneTextY = zoneBarStartY + (zoneBarHeight - zoneTextHeight) / 2;
         imtext.Draw(textDrawList, zoneName, zoneTextX, zoneTextY, cache.colors.nameTextColor, fontSizes.zone);
@@ -592,7 +633,7 @@ function display.DrawMember(memIdx, settings, isLastVisibleMember)
             if isCasting and castBarStyle == 'name' then
                 local castTextColor = cache.colors.castTextColor or 0xFFFFCC44;
                 imtext.Draw(textDrawList, castData.spellName, nameTextX, nameTextY, castTextColor, fontSizes.name);
-                local spellNameWidth, _ = imtext.Measure(castData.spellName, fontSizes.name);
+                local spellNameWidth, _ = MeasureTextCached(memberMeasureCache, 'castName', castData.spellName, fontSizes.name);
 
                 local castBarWidth = hpBarWidth * 0.6 * cache.castBarScaleX;
                 local castBarHeight = math.max(6, nameRefHeight * 0.8 * cache.castBarScaleY);
@@ -682,7 +723,7 @@ function display.DrawMember(memIdx, settings, isLastVisibleMember)
             end
         end
         if jobStr ~= '' then
-            local jobTextWidth, jobTextHeight = imtext.Measure(jobStr, fontSizes.job);
+            local jobTextWidth, jobTextHeight = MeasureTextCached(memberMeasureCache, 'job', jobStr, fontSizes.job);
             local jobPosX = hpStartX + allBarsLengths - jobTextWidth;
             local jobTextX = jobPosX + textOffsets.jobX;
             local jobTextY = hpStartY - nameRefHeight - settings.nameTextOffsetY + nameBaselineOffset + textOffsets.jobY;
@@ -903,7 +944,7 @@ function display.DrawMember(memIdx, settings, isLastVisibleMember)
                 end
 
                 -- Recalculate mp text width in case it changed to spell name
-                local currentMpTextWidth = showingCastInMpSlot and imtext.Measure(mpDisplayText, fontSizes.mp) or mpTextWidth;
+                local currentMpTextWidth = showingCastInMpSlot and MeasureTextCached(memberMeasureCache, 'mpCast', mpDisplayText, fontSizes.mp) or mpTextWidth;
                 local mpBaselineOffset = mpRefHeight - mpHeight;
                 local mpTextX = mpStartX + mpBarWidth - currentMpTextWidth + textOffsets.mpX;
                 local mpTextY = mpStartY + mpBarHeight + settings.mpTextOffsetY + mpBaselineOffset + textOffsets.mpY;
@@ -953,7 +994,7 @@ function display.DrawMember(memIdx, settings, isLastVisibleMember)
                 end
 
                 -- Recalculate tp text width in case it changed to spell name
-                local currentTpTextWidth = showingCastInTpSlot and imtext.Measure(tpText, fontSizes.tp) or tpTextWidth;
+                local currentTpTextWidth = showingCastInTpSlot and MeasureTextCached(memberMeasureCache, 'tpCast', tpText, fontSizes.tp) or tpTextWidth;
                 local tpBaselineOffset = tpRefHeight - tpHeight;
                 local tpTextX = tpStartX + tpBarWidth - currentTpTextWidth + textOffsets.tpX;
                 local tpTextY = tpStartY + tpBarHeight + settings.tpTextOffsetY + tpBaselineOffset + textOffsets.tpY;

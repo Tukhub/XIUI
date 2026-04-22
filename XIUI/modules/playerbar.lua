@@ -20,6 +20,7 @@ local lastInterpColorConfig = nil;
 
 -- Cached window flags (constant, computed once)
 local baseWindowFlags = nil;
+local textMeasureCache = {};
 
 local playerbar = {
 	interpolation = {},
@@ -37,6 +38,28 @@ local function getCachedInterpColors()
 		lastInterpColorConfig = currentConfig;
 	end
 	return cachedInterpColors;
+end
+
+local function clearTextMeasureCache()
+	textMeasureCache = {};
+end
+
+local function measureTextCached(slot, text, fontSize)
+	local fontKey = imtext.GetActiveFontKey();
+	local cached = textMeasureCache[slot];
+	if cached and cached.text == text and cached.fontSize == fontSize and cached.fontKey == fontKey then
+		return cached.width, cached.height;
+	end
+
+	local width, height = imtext.Measure(text, fontSize);
+	textMeasureCache[slot] = {
+		text = text,
+		fontSize = fontSize,
+		fontKey = fontKey,
+		width = width,
+		height = height,
+	};
+	return width, height;
 end
 
 local _XIUI_DEV_DEBUG_INTERPOLATION = false;
@@ -524,7 +547,7 @@ playerbar.DrawWindow = function(settings)
 		else
 			hpDisplayText = tostring(SelfHP);
 		end
-		local hpTextW, _ = imtext.Measure(hpDisplayText, fontSize);
+		local hpTextW, _ = measureTextCached('hp', hpDisplayText, fontSize);
 		-- Calculate position based on alignment
 		local hpTextX;
 		local hpAlignment = gConfig.playerBarHpTextAlignment or 'right';
@@ -557,7 +580,7 @@ playerbar.DrawWindow = function(settings)
 			else
 				mpDisplayText = tostring(SelfMP);
 			end
-			local mpTextW, _ = imtext.Measure(mpDisplayText, fontSize);
+			local mpTextW, _ = measureTextCached('mp', mpDisplayText, fontSize);
 			-- Calculate position based on alignment
 			local mpTextX;
 			local mpAlignment = gConfig.playerBarMpTextAlignment or 'right';
@@ -576,7 +599,7 @@ playerbar.DrawWindow = function(settings)
 
 		-- Draw TP text
 		local tpDisplayText = tostring(SelfTP);
-		local tpTextW, _ = imtext.Measure(tpDisplayText, fontSize);
+		local tpTextW, _ = measureTextCached('tp', tpDisplayText, fontSize);
 		-- Calculate position based on alignment
 		local tpTextX;
 		local tpAlignment = gConfig.playerBarTpTextAlignment or 'right';
@@ -614,6 +637,7 @@ playerbar.Initialize = function(settings)
 end
 
 playerbar.UpdateVisuals = function(settings)
+	clearTextMeasureCache();
 	imtext.Reset();
 	-- Invalidate interpolation color cache (config may have changed)
 	cachedInterpColors = nil;
@@ -624,6 +648,7 @@ playerbar.SetHidden = function(hidden)
 end
 
 playerbar.Cleanup = function()
+	clearTextMeasureCache();
 end
 
 playerbar.ResetPositions = function()

@@ -16,6 +16,7 @@ local mobdata = require('modules.mobinfo.data');
 local targetbar = require('modules.targetbar');
 
 local mobinfo = {};
+local textMeasureCache = {};
 
 -- Texture cache for icons
 local textures = {
@@ -77,6 +78,30 @@ local immunityTypes = {
     { key = 'DarkSleep', name = 'Dark Sleep' },
     { key = 'LightSleep', name = 'Light Sleep' },
 };
+
+local function ClearTextMeasureCache()
+    textMeasureCache = {};
+end
+
+local function GetTextMeasureCacheKey(text, fontHeight)
+    return table.concat({
+        imtext.GetActiveFontKey(),
+        tostring(fontHeight or 'default'),
+        tostring(text or ''),
+    }, '|');
+end
+
+local function MeasureTextCached(text, fontHeight)
+    local cacheKey = GetTextMeasureCacheKey(text, fontHeight);
+    local cached = textMeasureCache[cacheKey];
+    if cached then
+        return cached[1], cached[2];
+    end
+
+    local width, height = imtext.Measure(text, fontHeight);
+    textMeasureCache[cacheKey] = { width, height };
+    return width, height;
+end
 
 -- Helper to load a texture from mobinfo assets
 local function LoadMobInfoTexture(name)
@@ -326,7 +351,7 @@ local function CalculateIconsWidth(icons, iconSize, spacing, fontHeight)
         totalWidth = totalWidth + iconSize;
 
         if iconData.modifierText and gConfig.mobInfoShowModifierText and iconData.showPercent then
-            local textW, _ = imtext.Measure(iconData.modifierText, fontHeight);
+            local textW, _ = MeasureTextCached(iconData.modifierText, fontHeight);
             totalWidth = totalWidth + 2 + textW;
         end
     end
@@ -351,7 +376,7 @@ local function DrawIconsWithModifiers(drawList, icons, iconSize, spacing, fontHe
         -- showPercent is set during icon building to group same-percentage modifiers
 
         if iconData.modifierText and gConfig.mobInfoShowModifierText and iconData.showPercent then
-            local textW, textH = imtext.Measure(iconData.modifierText, fontHeight);
+            local textW, textH = MeasureTextCached(iconData.modifierText, fontHeight);
             local textX = baseX + offsetX + 2;
             local textY = baseY + (iconSize - textH) / 2;
 
@@ -384,7 +409,7 @@ local function DrawSeparator(drawList, fontHeight, textColor, posX, posY, iconSi
         sepChar = string.char(194, 183); -- UTF-8 middle dot
     end
 
-    local textW, textH = imtext.Measure(sepChar, fontHeight);
+    local textW, textH = MeasureTextCached(sepChar, fontHeight);
     local textY = posY + (iconSize - textH) / 2;
 
     imtext.Draw(drawList, sepChar, posX + 4, textY, textColor, fontHeight);
@@ -515,7 +540,7 @@ mobinfo.DrawWindow = function(settings)
         -- If no data, show a simple message
         if mobInfo == nil then
             local startX, startY = imgui.GetCursorScreenPos();
-            local textW, textH = imtext.Measure('No mob data', fontHeight);
+            local textW, textH = MeasureTextCached('No mob data', fontHeight);
             imtext.Draw(drawList, 'No mob data', startX, startY, textColor, fontHeight);
             imgui.Dummy({textW, textH});
         else
@@ -560,7 +585,7 @@ mobinfo.DrawWindow = function(settings)
 
                 -- Render header text if we have any
                 if headerText ~= '' then
-                    local textW, textH = imtext.Measure(headerText, fontHeight);
+                    local textW, textH = MeasureTextCached(headerText, fontHeight);
                     local textY = startY + (iconSize - textH) / 2;
                     imtext.Draw(drawList, headerText, currentX, textY, textColor, fontHeight);
 
@@ -638,7 +663,7 @@ mobinfo.DrawWindow = function(settings)
                         currentX = currentX + sepW;
                     end
 
-                    local textW, textH = imtext.Measure(serverIdString, fontHeight);
+                    local textW, textH = MeasureTextCached(serverIdString, fontHeight);
                     local textY = startY + (iconSize - textH) / 2;
                     imtext.Draw(drawList, serverIdString, currentX, textY, textColor, fontHeight);
 
@@ -661,7 +686,7 @@ mobinfo.DrawWindow = function(settings)
                         displayText = displayText .. 'Lv.' .. levelString;
                     end
 
-                    local textW, textH = imtext.Measure(displayText, fontHeight);
+                    local textW, textH = MeasureTextCached(displayText, fontHeight);
                     imtext.Draw(drawList, displayText, startX, startY, textColor, fontHeight);
 
                     imgui.Dummy({textW, textH});
@@ -723,7 +748,7 @@ mobinfo.DrawWindow = function(settings)
                     end
                     cursorX, cursorY = imgui.GetCursorScreenPos();
 
-                    local textW, textH = imtext.Measure(serverIdString, fontHeight);
+                    local textW, textH = MeasureTextCached(serverIdString, fontHeight);
                     imtext.Draw(drawList, serverIdString, cursorX, cursorY, textColor, fontHeight);
 
                     imgui.Dummy({textW, textH});
@@ -789,6 +814,7 @@ mobinfo.Initialize = function(settings)
 end
 
 mobinfo.UpdateVisuals = function(settings)
+    ClearTextMeasureCache();
     imtext.Reset();
 end
 
@@ -797,6 +823,7 @@ end
 
     -- Textures are managed by D3D, no explicit cleanup needed
 mobinfo.Cleanup = function()
+    ClearTextMeasureCache();
     textures = {
         detection = {},
         elements = {},

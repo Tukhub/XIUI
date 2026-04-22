@@ -217,7 +217,7 @@ function M.createUserSettingsDefaults()
 
         statusIconTheme = 'XIView',
         jobIconTheme = 'FFXI',
-        fontFamily = 'Tahoma',
+        fontFamily = 'Calibri',
         fontWeight = 'Bold', -- Options: 'Normal', 'Bold'
         fontOutlineWidth = 2, -- Global outline width for all text (range: 0-5)
 
